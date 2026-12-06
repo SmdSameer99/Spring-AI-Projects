@@ -2,8 +2,10 @@ package com.LearnSpring.SpringProjectMCP.controller;
 
 import com.LearnSpring.SpringProjectMCP.dto.ChatRequest;
 import com.LearnSpring.SpringProjectMCP.dto.ChatResponse;
+import com.LearnSpring.SpringProjectMCP.dto.SystemChatRequest;
 import com.LearnSpring.SpringProjectMCP.service.ChatService;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
 
 import java.util.Map;
 
@@ -70,5 +73,45 @@ public class ChatController {
         String reply = chatService.ask(request.message());
         return ResponseEntity.ok(new ChatResponse(modelName, reply));
     }
-}
 
+    /**
+     * Step 2a: Override the default system prompt per request.
+     * Example: POST http://localhost:8080/api/chat/system
+     * Body: {"systemPrompt": "Reply only in pirate speak.", "message": "What is Maven?"}
+     */
+    @PostMapping("/chat/system")
+    public ResponseEntity<ChatResponse> chatWithSystem(@RequestBody SystemChatRequest request) {
+        if (request == null
+                || request.systemPrompt() == null || request.systemPrompt().isBlank()
+                || request.message() == null || request.message().isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        String reply = chatService.askWithSystem(request.systemPrompt(), request.message());
+        return ResponseEntity.ok(new ChatResponse(modelName, reply));
+    }
+
+    /**
+     * Step 2b: Prompt template endpoint filling {topic} and {level} placeholders.
+     * Example: GET http://localhost:8080/api/explain?topic=Dependency+Injection&level=beginner
+     */
+    @GetMapping("/explain")
+    public ResponseEntity<ChatResponse> explain(
+            @RequestParam(defaultValue = "Spring Boot") String topic,
+            @RequestParam(defaultValue = "beginner") String level) {
+        if (topic.isBlank() || level.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        String reply = chatService.explainTopic(topic, level);
+        return ResponseEntity.ok(new ChatResponse(modelName, reply));
+    }
+
+    /**
+     * Step 2c: Streams the AI response token-by-token using Server-Sent Events (SSE).
+     * Example: GET http://localhost:8080/api/chat/stream?message=Write+a+haiku+about+Java
+     */
+    @GetMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<String> chatStream(
+            @RequestParam(defaultValue = "Write a short haiku about Java.") String message) {
+        return chatService.stream(message);
+    }
+}

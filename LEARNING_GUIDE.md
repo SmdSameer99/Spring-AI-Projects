@@ -44,6 +44,7 @@ SpringProjectMCP/
     │   │   │   └── ChatService.java               # Calls Ollama using Spring AI's ChatClient
     │   │   └── dto/
     │   │       ├── ChatRequest.java               # Request JSON model (Java record)
+│   │   │       ├── SystemChatRequest.java         # Step 2: Request with custom systemPrompt
     │   │       └── ChatResponse.java              # Response JSON model (Java record)
     │   └── resources/
     │       └── application.properties             # App & Ollama settings (base-url, model, temperature)
@@ -129,12 +130,46 @@ The server starts on `http://localhost:8080`.
 
 ---
 
+## Step 2: System Prompts, Prompt Templates & Streaming (`Flux<String>`)
+
+In Step 2, we build on the same `ChatService` and `ChatController` to control **how** the model behaves, inject **dynamic variables** into prompts, and **stream** tokens live.
+
+### What Was Added
+
+| Concept | Where Used | What It Does |
+| :--- | :--- | :--- |
+| **Default System Prompt** | `ChatService` constructor | Uses `chatClientBuilder.defaultSystem("...")` so the model always acts as a friendly, concise Java & Spring Boot tutor. |
+| **Per-Request System Prompt** | `ChatService.askWithSystem(...)` & `POST /api/chat/system` | Overrides the default persona for a single call using `.system(systemPrompt)`. |
+| **Prompt Template** | `ChatService.explainTopic(...)` & `GET /api/explain` | Uses `{topic}` and `{level}` placeholders populated safely via `.user(u -> u.text(...).param(...))`. |
+| **Streaming (`Flux<String>`)** | `ChatService.stream(...)` & `GET /api/chat/stream` | Calls `.stream().content()` and returns Server-Sent Events (`text/event-stream`) token by token instead of waiting for the full reply. |
+
+### Test the Step 2 Endpoints
+
+1. **Custom system prompt (`POST /api/chat/system`)**:
+   ```bash
+   curl -X POST http://localhost:8080/api/chat/system \
+     -H "Content-Type: application/json" \
+     -d "{\"systemPrompt\": \"Answer in exactly 1 sentence like a senior Java architect.\", \"message\": \"What is Maven?\"}"
+   ```
+
+2. **Prompt template (`GET /api/explain`)** (works right in your browser too):
+   ```text
+   http://localhost:8080/api/explain?topic=Dependency+Injection&level=beginner
+   ```
+
+3. **Live streaming (`GET /api/chat/stream`)** (`-N` disables buffering in `curl` so tokens print immediately):
+   ```bash
+   curl -N "http://localhost:8080/api/chat/stream?message=Write+a+short+haiku+about+Java"
+   ```
+
+---
+
 ## 5. Learning Roadmap (Building on This Project)
 
 Because this project separates **Controller**, **Service**, and **DTOs**, we can easily add new capabilities in future steps without rewriting everything:
 
-- **Step 1 (Current):** Local Ollama (`qwen2.5-coder:3b`) + basic `ChatClient` REST API.
-- **Step 2:** System Prompts, Prompt Templates, & Streaming responses (`Flux<String>`).
+- **Step 1 (Done):** Local Ollama (`qwen2.5-coder:3b`) + basic `ChatClient` REST API.
+- **Step 2 (Current):** System Prompts, Prompt Templates, & Streaming responses (`Flux<String>`).
 - **Step 3:** Structured Output (mapping LLM replies directly into Java `record`s).
 - **Step 4:** Chat Memory (`ChatMemory` / Advisors) so the model remembers conversation history.
 - **Step 5:** Tool Calling (`@Tool`) so the LLM can invoke your Java methods.
