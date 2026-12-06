@@ -1,0 +1,141 @@
+# Spring Boot + Spring AI Learning Guide (Local Ollama Edition)
+
+Welcome! This project (**SpringProjectMCP**) is a clean, beginner-friendly Spring Boot + Spring AI starter designed to grow step by step as you learn.
+
+---
+
+## Step 1: Local LLM with Ollama (`qwen2.5-coder:3b`)
+
+In this first lesson, your Spring Boot app connects to a **local Ollama** server running the `qwen2.5-coder:3b` model and exposes simple REST endpoints to chat with it.
+
+### 1. Prerequisites & Ollama Setup
+
+Before running the Spring Boot app, make sure Ollama is installed and the model is downloaded locally:
+
+1. **Pull the model** (one-time download):
+   ```bash
+   ollama pull qwen2.5-coder:3b
+   ```
+2. **Verify Ollama is running** (Ollama usually runs in the background on port `11434`; if not, start it):
+   ```bash
+   ollama serve
+   ```
+3. **Check installed models**:
+   ```bash
+   ollama list
+   ```
+   You should see `qwen2.5-coder:3b` in the list.
+
+---
+
+## 2. Project Structure
+
+```text
+SpringProjectMCP/
+├── pom.xml                                        # Maven dependencies (Spring Boot 3.5.5 + Spring AI 1.0.2)
+├── LEARNING_GUIDE.md                              # This learning & architecture guide
+└── src/
+    ├── main/
+    │   ├── java/com/LearnSpring/SpringProjectMCP/
+    │   │   ├── SpringProjectMcpApplication.java   # Main entry point (@SpringBootApplication)
+    │   │   ├── controller/
+    │   │   │   └── ChatController.java            # HTTP endpoints (/api/health, /api/chat)
+    │   │   ├── service/
+    │   │   │   └── ChatService.java               # Calls Ollama using Spring AI's ChatClient
+    │   │   └── dto/
+    │   │       ├── ChatRequest.java               # Request JSON model (Java record)
+    │   │       └── ChatResponse.java              # Response JSON model (Java record)
+    │   └── resources/
+    │       └── application.properties             # App & Ollama settings (base-url, model, temperature)
+    └── test/
+        └── java/com/LearnSpring/SpringProjectMCP/
+            ├── SpringProjectMcpApplicationTests.java  # Full Spring context test
+            └── controller/
+                └── ChatControllerTest.java            # Web layer tests (MockMvc)
+```
+
+---
+
+## 3. How the Pieces Fit Together
+
+When you send a request, it flows cleanly through 3 layers:
+
+```text
+Client (Browser / curl / Postman)
+   │  GET /api/chat?message=...  or  POST /api/chat
+   ▼
+ChatController  (@RestController)   ── validates input & handles HTTP/JSON
+   │  calls chatService.ask(message)
+   ▼
+ChatService     (@Service)          ── uses Spring AI ChatClient
+   │  POST http://localhost:11434/api/chat
+   ▼
+Local Ollama    (qwen2.5-coder:3b)  ── generates and returns the AI response
+```
+
+### Key Concepts Covered in Step 1
+
+| Concept | Where Used | What It Means |
+| :--- | :--- | :--- |
+| **`spring-ai-starter-model-ollama`** | `pom.xml` | Auto-configures Spring AI to talk to your local Ollama instance. |
+| **`application.properties`** | `src/main/resources/` | Sets `spring.ai.ollama.base-url=http://localhost:11434` and `spring.ai.ollama.chat.options.model=qwen2.5-coder:3b`. |
+| **`@SpringBootApplication`** | `SpringProjectMcpApplication.java` | Starts Spring Boot, scans components (`@Controller`, `@Service`), and applies auto-configuration. |
+| **`@Service` + `ChatClient.Builder`** | `ChatService.java` | Spring injects a pre-configured `ChatClient.Builder` via the constructor; `.build()` creates the `ChatClient` used to send prompts. |
+| **`@RestController`** | `ChatController.java` | Marks the class as a web controller whose methods return JSON directly. |
+| **Java `record`** | `ChatRequest.java`, `ChatResponse.java` | Concise Java 17 immutable data classes for JSON request/response bodies. |
+
+---
+
+## 4. How to Run & Test
+
+### Run the application
+
+From inside the `SpringProjectMCP` folder (where `pom.xml` is):
+
+```bash
+./mvnw spring-boot:run
+```
+*(Or on Windows PowerShell: `.\mvnw.cmd spring-boot:run` or `mvn spring-boot:run`)*
+
+The server starts on `http://localhost:8080`.
+
+### Test the endpoints
+
+1. **Health check** (open in browser or run with `curl`):
+   ```bash
+   curl http://localhost:8080/api/health
+   ```
+   Expected response:
+   ```json
+   {"status":"UP","provider":"Ollama (local)","model":"qwen2.5-coder:3b"}
+   ```
+
+2. **Quick GET chat** (easy to test right in your browser!):
+   ```text
+   http://localhost:8080/api/chat?message=Write a Java hello world example
+   ```
+
+3. **Standard POST chat** (JSON body):
+   ```bash
+   curl -X POST http://localhost:8080/api/chat \
+     -H "Content-Type: application/json" \
+     -d "{\"message\": \"Explain Spring Boot @Service in 2 sentences.\"}"
+   ```
+
+4. **Run automated tests**:
+   ```bash
+   ./mvnw test
+   ```
+
+---
+
+## 5. Learning Roadmap (Building on This Project)
+
+Because this project separates **Controller**, **Service**, and **DTOs**, we can easily add new capabilities in future steps without rewriting everything:
+
+- **Step 1 (Current):** Local Ollama (`qwen2.5-coder:3b`) + basic `ChatClient` REST API.
+- **Step 2:** System Prompts, Prompt Templates, & Streaming responses (`Flux<String>`).
+- **Step 3:** Structured Output (mapping LLM replies directly into Java `record`s).
+- **Step 4:** Chat Memory (`ChatMemory` / Advisors) so the model remembers conversation history.
+- **Step 5:** Tool Calling (`@Tool`) so the LLM can invoke your Java methods.
+- **Step 6:** MCP (Model Context Protocol) integration — building an MCP Client/Server with Spring AI!
