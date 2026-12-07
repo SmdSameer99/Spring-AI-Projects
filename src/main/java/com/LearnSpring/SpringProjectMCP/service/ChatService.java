@@ -3,9 +3,11 @@ package com.LearnSpring.SpringProjectMCP.service;
 import com.LearnSpring.SpringProjectMCP.dto.MemoryMessage;
 import com.LearnSpring.SpringProjectMCP.dto.QuizQuestion;
 import com.LearnSpring.SpringProjectMCP.dto.StudyGuide;
+import com.LearnSpring.SpringProjectMCP.tool.LearningTools;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.ollama.api.OllamaOptions;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -25,12 +27,17 @@ public class ChatService {
     private final ChatClient chatClient;
     private final ChatClient memoryChatClient;
     private final ChatMemory chatMemory;
+    private final LearningTools learningTools;
 
     // Step 2: Set a default system prompt on the stateless ChatClient.
     // Step 4: Build a second ChatClient with MessageChatMemoryAdvisor so stateful conversations
     // remember history without polluting stateless endpoints (/api/chat, /api/study-guide, etc.).
-    public ChatService(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory) {
+    public ChatService(
+            ChatClient.Builder chatClientBuilder,
+            ChatMemory chatMemory,
+            LearningTools learningTools) {
         this.chatMemory = chatMemory;
+        this.learningTools = learningTools;
         this.chatClient = chatClientBuilder.clone()
                 .defaultSystem(DEFAULT_SYSTEM_PROMPT)
                 .build();
@@ -137,5 +144,19 @@ public class ChatService {
      */
     public void clearConversation(String conversationId) {
         chatMemory.clear(conversationId);
+    }
+
+    /**
+     * Step 5: Lets the LLM decide when to invoke Java @Tool methods on LearningTools.
+     * Uses temperature=0.0 so smaller local models format tool calls deterministically.
+     */
+    public String askWithTools(String message) {
+        return chatClient.prompt()
+                .system("You are a helpful assistant. Use the provided tools whenever the user asks for the current date/time, lesson step info, or integer addition.")
+                .user(message)
+                .options(OllamaOptions.builder().temperature(0.0).build())
+                .tools(learningTools)
+                .call()
+                .content();
     }
 }

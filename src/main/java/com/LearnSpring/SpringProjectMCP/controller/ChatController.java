@@ -209,4 +209,29 @@ public class ChatController {
         chatService.clearConversation(conversationId);
         return ResponseEntity.ok(Map.of("cleared", conversationId));
     }
+
+    /**
+     * Step 5 (GET): Chat with Java @Tool calling enabled.
+     * Example: GET http://localhost:8080/api/tools/chat?message=What+is+the+current+date+and+time?
+     */
+    @GetMapping("/tools/chat")
+    public ResponseEntity<ChatResponse> toolsChatGet(
+            @RequestParam(defaultValue = "What is the current date and time?") String message) {
+        if (message.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(new ChatResponse(modelName, chatService.askWithTools(message)));
+    }
+
+    /**
+     * Step 5 (POST): Chat with Java @Tool calling enabled using a JSON body {"message": "..."}.
+     * Example: POST http://localhost:8080/api/tools/chat
+     */
+    @PostMapping("/tools/chat")
+    public ResponseEntity<ChatResponse> toolsChatPost(@RequestBody ChatRequest request) {
+        if (request == null || request.message() == null || request.message().isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(new ChatResponse(modelName, chatService.askWithTools(request.message())));
+    }
 }

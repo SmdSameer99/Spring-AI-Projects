@@ -6,6 +6,7 @@ import com.LearnSpring.SpringProjectMCP.dto.StudyGuide;
 import com.LearnSpring.SpringProjectMCP.service.ChatService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -32,22 +33,25 @@ class ChatControllerTest {
     @MockitoBean
     private ChatService chatService;
 
+    @Value("${spring.ai.ollama.chat.options.model}")
+    private String modelName;
+
     @Test
     void healthReturnsConfiguredModel() throws Exception {
         mockMvc.perform(get("/api/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.model").value("qwen2.5-coder:3b"));
+                .andExpect(jsonPath("$.model").value(modelName));
     }
 
     @Test
     void chatGetReturnsReply() throws Exception {
-        when(chatService.ask("Hi")).thenReturn("Hello from qwen2.5-coder:3b!");
+        when(chatService.ask("Hi")).thenReturn("Hello from " + modelName + "!");
 
         mockMvc.perform(get("/api/chat").param("message", "Hi"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.model").value("qwen2.5-coder:3b"))
-                .andExpect(jsonPath("$.reply").value("Hello from qwen2.5-coder:3b!"));
+                .andExpect(jsonPath("$.model").value(modelName))
+                .andExpect(jsonPath("$.reply").value("Hello from " + modelName + "!"));
     }
 
     @Test
@@ -58,7 +62,7 @@ class ChatControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"Say hi\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.model").value("qwen2.5-coder:3b"))
+                .andExpect(jsonPath("$.model").value(modelName))
                 .andExpect(jsonPath("$.reply").value("Hi there!"));
     }
 
@@ -79,7 +83,7 @@ class ChatControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"systemPrompt\":\"Be brief.\",\"message\":\"What is Java?\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.model").value("qwen2.5-coder:3b"))
+                .andExpect(jsonPath("$.model").value(modelName))
                 .andExpect(jsonPath("$.reply").value("A programming language."));
     }
 
@@ -100,7 +104,7 @@ class ChatControllerTest {
                         .param("topic", "Records")
                         .param("level", "beginner"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.model").value("qwen2.5-coder:3b"))
+                .andExpect(jsonPath("$.model").value(modelName))
                 .andExpect(jsonPath("$.reply").value("- Concise data classes"));
     }
 
@@ -154,7 +158,7 @@ class ChatControllerTest {
                         .param("conversationId", "sameer")
                         .param("message", "My name is Sameer"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.model").value("qwen2.5-coder:3b"))
+                .andExpect(jsonPath("$.model").value(modelName))
                 .andExpect(jsonPath("$.reply").value("Nice to meet you, Sameer!"));
 
         mockMvc.perform(post("/api/memory/chat")
@@ -180,5 +184,26 @@ class ChatControllerTest {
                 .andExpect(jsonPath("$.cleared").value("sameer"));
 
         verify(chatService).clearConversation("sameer");
+    }
+
+    @Test
+    void toolsChatGetAndPostReturnReplyAndValidateBlank() throws Exception {
+        when(chatService.askWithTools("What time is it?")).thenReturn("It is 2026-12-07 16:15:00.");
+
+        mockMvc.perform(get("/api/tools/chat").param("message", "What time is it?"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.model").value(modelName))
+                .andExpect(jsonPath("$.reply").value("It is 2026-12-07 16:15:00."));
+
+        mockMvc.perform(post("/api/tools/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"What time is it?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reply").value("It is 2026-12-07 16:15:00."));
+
+        mockMvc.perform(post("/api/tools/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"   \"}"))
+                .andExpect(status().isBadRequest());
     }
 }

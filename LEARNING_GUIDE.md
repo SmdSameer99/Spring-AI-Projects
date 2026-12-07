@@ -42,6 +42,8 @@ SpringProjectMCP/
     │   │   │   └── ChatController.java            # HTTP endpoints (/api/health, /api/chat)
     │   │   ├── service/
     │   │   │   └── ChatService.java               # Calls Ollama using Spring AI's ChatClient
+    │   │   ├── tool/
+    │   │   │   └── LearningTools.java             # Step 5: @Tool Java methods callable by the LLM
     │   │   └── dto/
     │   │       ├── ChatRequest.java               # Request JSON model (Java record)
     │   │       ├── SystemChatRequest.java         # Step 2: Request with custom systemPrompt
@@ -54,8 +56,10 @@ SpringProjectMCP/
     └── test/
         └── java/com/LearnSpring/SpringProjectMCP/
             ├── SpringProjectMcpApplicationTests.java  # Full Spring context test
-            └── controller/
-                └── ChatControllerTest.java            # Web layer tests (MockMvc)
+            ├── controller/
+            │   └── ChatControllerTest.java            # Web layer tests (MockMvc)
+            └── tool/
+                └── LearningToolsTest.java             # Unit tests for @Tool methods
 ```
 
 ---
@@ -243,6 +247,51 @@ By default, every LLM call is **stateless** — the model forgets what you said 
 
 ---
 
+## Step 5: Tool Calling (`@Tool` & `@ToolParam`)
+
+LLMs only know their training data — they don't know your live system clock, your project's private data, or exact math reliably. **Tool Calling** lets the model ask your Spring Boot app to run specific Java methods (`@Tool`) and then use the return values to craft its final answer.
+
+### How It Works
+
+1. You annotate Java methods in a Spring `@Component` (`LearningTools`) with `@Tool(description = "...")` and parameters with `@ToolParam(description = "...")`.
+2. In `ChatService.askWithTools(...)`, you attach `.tools(learningTools)` to the prompt.
+3. Spring AI handles the tool-calling loop automatically:
+   ```text
+   User Prompt  ──▶  Ollama (qwen2.5-coder:3b)
+                        │  "Call getCurrentDateTime()"
+                        ▼
+                     Spring AI invokes LearningTools.getCurrentDateTime()
+                        │  returns "2026-12-07 16:15:00"
+                        ▼
+                     Ollama receives the tool result ──▶ Final Natural-Language Reply
+   ```
+4. Look at your Spring Boot terminal logs: each `@Tool` logs `[TOOL CALLED] ...` so you can watch the model invoke your Java code live!
+
+### What Was Added
+
+| Concept | Where Used | What It Does |
+| :--- | :--- | :--- |
+| **`@Tool` & `@ToolParam`** | `LearningTools.java` | Exposes `getCurrentDateTime()`, `getLessonInfo(stepNumber)`, and `addNumbers(a, b)` to the LLM. |
+| **`.tools(learningTools)`** | `ChatService.askWithTools(...)` | Registers the Java tools with `ChatClient` for that call. |
+| **Tool Chat Endpoints** | `GET` / `POST /api/tools/chat` | Endpoints that enable tool calling for a user question. |
+
+### Test the Step 5 Endpoints
+
+1. **Ask for the live date/time (browser or `curl`)**:
+   ```bash
+   curl "http://localhost:8080/api/tools/chat?message=What+is+the+current+date+and+time?"
+   ```
+2. **Ask for an exact calculation via `POST /api/tools/chat`**:
+   ```bash
+   curl -X POST http://localhost:8080/api/tools/chat \
+     -H "Content-Type: application/json" \
+     -d "{\"message\": \"Use your tool to add 12345 and 67890.\"}"
+   ```
+
+> **Tip on small 3B models (`qwen2.5-coder:3b`):** `ChatService.askWithTools(...)` sets `temperature=0.0` so tool calls are formatted more consistently. If `qwen2.5-coder:3b` ever prints raw JSON like `{"name": "...", "arguments": {...}}` in the reply instead of executing the tool, it means the 3B coder model omitted Ollama's `<tool_call>` tags — try a single-tool question or switch `spring.ai.ollama.chat.options.model` to `qwen2.5:3b` or `qwen2.5-coder:7b`.
+
+---
+
 ## 5. Learning Roadmap (Building on This Project)
 
 Because this project separates **Controller**, **Service**, and **DTOs**, we can easily add new capabilities in future steps without rewriting everything:
@@ -250,6 +299,6 @@ Because this project separates **Controller**, **Service**, and **DTOs**, we can
 - **Step 1 (Done):** Local Ollama (`qwen2.5-coder:3b`) + basic `ChatClient` REST API.
 - **Step 2 (Done):** System Prompts, Prompt Templates, & Streaming responses (`Flux<String>`).
 - **Step 3 (Done):** Structured Output (mapping LLM replies directly into Java `record`s).
-- **Step 4 (Current):** Chat Memory (`ChatMemory` / Advisors) so the model remembers conversation history.
-- **Step 5:** Tool Calling (`@Tool`) so the LLM can invoke your Java methods.
+- **Step 4 (Done):** Chat Memory (`ChatMemory` / Advisors) so the model remembers conversation history.
+- **Step 5 (Current):** Tool Calling (`@Tool`) so the LLM can invoke your Java methods.
 - **Step 6:** MCP (Model Context Protocol) integration — building an MCP Client/Server with Spring AI!
