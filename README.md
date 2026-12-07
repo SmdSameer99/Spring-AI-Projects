@@ -292,8 +292,4 @@ The test structure includes:
 - Add observability with metrics and distributed tracing
 - Support multiple LLM providers
 
-## Author
 
-**Sameer**
-
-GitHub: [SmdSameer99](https://github.com/SmdSameer99)
