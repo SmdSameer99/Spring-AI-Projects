@@ -2,6 +2,8 @@ package com.LearnSpring.SpringProjectMCP.controller;
 
 import com.LearnSpring.SpringProjectMCP.dto.ChatRequest;
 import com.LearnSpring.SpringProjectMCP.dto.ChatResponse;
+import com.LearnSpring.SpringProjectMCP.dto.QuizQuestion;
+import com.LearnSpring.SpringProjectMCP.dto.StudyGuide;
 import com.LearnSpring.SpringProjectMCP.dto.SystemChatRequest;
 import com.LearnSpring.SpringProjectMCP.service.ChatService;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,10 +17,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
 import java.util.Map;
 
 /**
- * REST Controller exposing simple HTTP endpoints to interact with the local Ollama model.
+ * REST Controller exposing simple HTTP endpoints to interact with the local
+ * Ollama model.
  */
 @RestController
 @RequestMapping("/api")
@@ -43,8 +47,7 @@ public class ChatController {
         return Map.of(
                 "status", "UP",
                 "provider", "Ollama (local)",
-                "model", modelName
-        );
+                "model", modelName);
     }
 
     /**
@@ -77,7 +80,8 @@ public class ChatController {
     /**
      * Step 2a: Override the default system prompt per request.
      * Example: POST http://localhost:8080/api/chat/system
-     * Body: {"systemPrompt": "Reply only in pirate speak.", "message": "What is Maven?"}
+     * Body: {"systemPrompt": "Reply only in pirate speak.", "message": "What is
+     * Maven?"}
      */
     @PostMapping("/chat/system")
     public ResponseEntity<ChatResponse> chatWithSystem(@RequestBody SystemChatRequest request) {
@@ -92,7 +96,8 @@ public class ChatController {
 
     /**
      * Step 2b: Prompt template endpoint filling {topic} and {level} placeholders.
-     * Example: GET http://localhost:8080/api/explain?topic=Dependency+Injection&level=beginner
+     * Example: GET
+     * http://localhost:8080/api/explain?topic=Dependency+Injection&level=beginner
      */
     @GetMapping("/explain")
     public ResponseEntity<ChatResponse> explain(
@@ -106,12 +111,41 @@ public class ChatController {
     }
 
     /**
-     * Step 2c: Streams the AI response token-by-token using Server-Sent Events (SSE).
-     * Example: GET http://localhost:8080/api/chat/stream?message=Write+a+haiku+about+Java
+     * Step 2c: Streams the AI response token-by-token using Server-Sent Events
+     * (SSE).
+     * Example: GET
+     * http://localhost:8080/api/chat/stream?message=Write+a+haiku+about+Java
      */
     @GetMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<String> chatStream(
             @RequestParam(defaultValue = "Write a short haiku about Java.") String message) {
         return chatService.stream(message);
+    }
+
+    /**
+     * Step 3a: Returns a structured StudyGuide JSON object mapped directly from the
+     * LLM response.
+     * Example: GET http://localhost:8080/api/study-guide?topic=Spring+Beans
+     */
+    @GetMapping("/study-guide")
+    public ResponseEntity<StudyGuide> studyGuide(@RequestParam(defaultValue = "Spring Beans") String topic) {
+        if (topic.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(chatService.generateStudyGuide(topic));
+    }
+
+    /**
+     * Step 3b: Returns a typed JSON array of QuizQuestion objects.
+     * Example: GET http://localhost:8080/api/quiz?topic=Java+Records&count=3
+     */
+    @GetMapping("/quiz")
+    public ResponseEntity<List<QuizQuestion>> quiz(
+            @RequestParam(defaultValue = "Java Records") String topic,
+            @RequestParam(defaultValue = "3") int count) {
+        if (topic.isBlank() || count < 1 || count > 10) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(chatService.generateQuiz(topic, count));
     }
 }

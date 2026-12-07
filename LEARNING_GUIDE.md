@@ -45,6 +45,8 @@ SpringProjectMCP/
     │   │   └── dto/
     │   │       ├── ChatRequest.java               # Request JSON model (Java record)
 │   │   │       ├── SystemChatRequest.java         # Step 2: Request with custom systemPrompt
+│   │   │       ├── StudyGuide.java                # Step 3: Structured output Java record
+│   │   │       ├── QuizQuestion.java              # Step 3: Structured list item Java record
     │   │       └── ChatResponse.java              # Response JSON model (Java record)
     │   └── resources/
     │       └── application.properties             # App & Ollama settings (base-url, model, temperature)
@@ -164,13 +166,45 @@ In Step 2, we build on the same `ChatService` and `ChatController` to control **
 
 ---
 
+## Step 3: Structured Output (Java `record`s & Lists)
+
+Instead of parsing raw LLM text yourself, Spring AI's `.entity(...)` converts the model's reply directly into typed Java objects!
+
+### How It Works
+
+1. You call `.entity(StudyGuide.class)` (or `.entity(new ParameterizedTypeReference<List<QuizQuestion>>() {})`).
+2. Behind the scenes, Spring AI's `BeanOutputConverter` generates a **JSON Schema** from your Java `record` and appends formatting instructions to the prompt.
+3. Ollama returns JSON matching that schema, and Spring AI deserializes it via Jackson into your Java `record` or `List`.
+
+### What Was Added
+
+| Concept | Where Used | What It Does |
+| :--- | :--- | :--- |
+| **Single Object Mapping** | `StudyGuide.java`, `ChatService.generateStudyGuide(...)`, `GET /api/study-guide` | Maps the LLM response into `StudyGuide(topic, summary, keyPoints, codeExample)` using `.entity(StudyGuide.class)`. |
+| **Typed List Mapping** | `QuizQuestion.java`, `ChatService.generateQuiz(...)`, `GET /api/quiz` | Maps a JSON array into `List<QuizQuestion>` using `new ParameterizedTypeReference<>() {}`. |
+
+### Test the Step 3 Endpoints
+
+1. **Generate a structured study guide (`GET /api/study-guide`)**:
+   ```bash
+   curl "http://localhost:8080/api/study-guide?topic=Spring+Beans"
+   ```
+   *(Or open `http://localhost:8080/api/study-guide?topic=Spring+Beans` in your browser to see formatted JSON!)*
+
+2. **Generate a structured quiz list (`GET /api/quiz`)**:
+   ```bash
+   curl "http://localhost:8080/api/quiz?topic=Java+Records&count=3"
+   ```
+
+---
+
 ## 5. Learning Roadmap (Building on This Project)
 
 Because this project separates **Controller**, **Service**, and **DTOs**, we can easily add new capabilities in future steps without rewriting everything:
 
 - **Step 1 (Done):** Local Ollama (`qwen2.5-coder:3b`) + basic `ChatClient` REST API.
-- **Step 2 (Current):** System Prompts, Prompt Templates, & Streaming responses (`Flux<String>`).
-- **Step 3:** Structured Output (mapping LLM replies directly into Java `record`s).
+- **Step 2 (Done):** System Prompts, Prompt Templates, & Streaming responses (`Flux<String>`).
+- **Step 3 (Current):** Structured Output (mapping LLM replies directly into Java `record`s).
 - **Step 4:** Chat Memory (`ChatMemory` / Advisors) so the model remembers conversation history.
 - **Step 5:** Tool Calling (`@Tool`) so the LLM can invoke your Java methods.
 - **Step 6:** MCP (Model Context Protocol) integration — building an MCP Client/Server with Spring AI!

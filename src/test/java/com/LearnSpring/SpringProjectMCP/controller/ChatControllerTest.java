@@ -1,5 +1,7 @@
 package com.LearnSpring.SpringProjectMCP.controller;
 
+import com.LearnSpring.SpringProjectMCP.dto.QuizQuestion;
+import com.LearnSpring.SpringProjectMCP.dto.StudyGuide;
 import com.LearnSpring.SpringProjectMCP.service.ChatService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,6 +10,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import reactor.core.publisher.Flux;
+
+import java.util.List;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -104,5 +108,37 @@ class ChatControllerTest {
         mockMvc.perform(get("/api/chat/stream").param("message", "Hi"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM));
+    }
+
+    @Test
+    void studyGuideReturnsStructuredJson() throws Exception {
+        StudyGuide guide = new StudyGuide(
+                "Spring Beans",
+                "Objects managed by the Spring IoC container.",
+                List.of("Created by Spring", "Singleton by default"),
+                "@Bean public MyBean myBean() { return new MyBean(); }"
+        );
+        when(chatService.generateStudyGuide("Spring Beans")).thenReturn(guide);
+
+        mockMvc.perform(get("/api/study-guide").param("topic", "Spring Beans"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.topic").value("Spring Beans"))
+                .andExpect(jsonPath("$.keyPoints[0]").value("Created by Spring"));
+    }
+
+    @Test
+    void quizReturnsStructuredListAndValidatesCount() throws Exception {
+        List<QuizQuestion> questions = List.of(
+                new QuizQuestion("What is a Java record?", List.of("A", "B"), "A")
+        );
+        when(chatService.generateQuiz("Java Records", 1)).thenReturn(questions);
+
+        mockMvc.perform(get("/api/quiz").param("topic", "Java Records").param("count", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].question").value("What is a Java record?"))
+                .andExpect(jsonPath("$[0].correctAnswer").value("A"));
+
+        mockMvc.perform(get("/api/quiz").param("topic", "Java Records").param("count", "99"))
+                .andExpect(status().isBadRequest());
     }
 }
