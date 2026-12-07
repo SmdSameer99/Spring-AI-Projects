@@ -44,9 +44,10 @@ SpringProjectMCP/
     │   │   │   └── ChatService.java               # Calls Ollama using Spring AI's ChatClient
     │   │   └── dto/
     │   │       ├── ChatRequest.java               # Request JSON model (Java record)
-│   │   │       ├── SystemChatRequest.java         # Step 2: Request with custom systemPrompt
-│   │   │       ├── StudyGuide.java                # Step 3: Structured output Java record
-│   │   │       ├── QuizQuestion.java              # Step 3: Structured list item Java record
+    │   │       ├── SystemChatRequest.java         # Step 2: Request with custom systemPrompt
+    │   │       ├── StudyGuide.java                # Step 3: Structured output Java record
+    │   │       ├── QuizQuestion.java              # Step 3: Structured list item Java record
+    │   │       ├── MemoryMessage.java             # Step 4: Stored chat memory message record
     │   │       └── ChatResponse.java              # Response JSON model (Java record)
     │   └── resources/
     │       └── application.properties             # App & Ollama settings (base-url, model, temperature)
@@ -198,13 +199,57 @@ Instead of parsing raw LLM text yourself, Spring AI's `.entity(...)` converts th
 
 ---
 
+## Step 4: Chat Memory (`ChatMemory` & `MessageChatMemoryAdvisor`)
+
+By default, every LLM call is **stateless** — the model forgets what you said in the previous HTTP request. In Step 4, Spring AI manages conversation history automatically using an **Advisor**.
+
+### How It Works
+
+1. Spring Boot auto-configures an in-memory `ChatMemory` bean (`MessageWindowChatMemory`, keeping the most recent 20 messages per conversation).
+2. `ChatService` builds a `memoryChatClient` configured with `MessageChatMemoryAdvisor.builder(chatMemory).build()`.
+3. On each request, you pass a `conversationId` via `.advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))`:
+   - **Before calling Ollama:** the advisor loads prior messages for that `conversationId` and includes them in the prompt.
+   - **After Ollama replies:** the advisor saves both your message and the assistant's reply into `ChatMemory`.
+4. Stateless endpoints (`/api/chat`, `/api/study-guide`, etc.) continue using the original `chatClient` so they don't mix into your conversation history.
+
+### What Was Added
+
+| Concept | Where Used | What It Does |
+| :--- | :--- | :--- |
+| **`MessageChatMemoryAdvisor`** | `ChatService` (`memoryChatClient`) | Intercepts prompts to load and store message history per `conversationId`. |
+| **Memory Chat Endpoints** | `GET` / `POST /api/memory/chat` | Sends messages within a named conversation (`?conversationId=sameer`). |
+| **Inspect History** | `GET /api/memory/history` & `MemoryMessage.java` | Returns all stored `USER` and `ASSISTANT` messages for a `conversationId`. |
+| **Reset Memory** | `DELETE /api/memory` | Clears stored history for a `conversationId`. |
+
+### Test the Step 4 Endpoints
+
+1. **Introduce yourself (`conversationId=sameer`)**:
+   ```bash
+   curl "http://localhost:8080/api/memory/chat?conversationId=sameer&message=Hi,+my+name+is+Sameer+and+I+am+learning+Spring+AI."
+   ```
+2. **Ask a follow-up in the same conversation**:
+   ```bash
+   curl "http://localhost:8080/api/memory/chat?conversationId=sameer&message=What+is+my+name+and+what+am+I+learning?"
+   ```
+   The model remembers `"Sameer"` and `"Spring AI"`!
+3. **Inspect what Spring AI stored in memory**:
+   ```bash
+   curl "http://localhost:8080/api/memory/history?conversationId=sameer"
+   ```
+4. **Clear the conversation**:
+   ```bash
+   curl -X DELETE "http://localhost:8080/api/memory?conversationId=sameer"
+   ```
+
+---
+
 ## 5. Learning Roadmap (Building on This Project)
 
 Because this project separates **Controller**, **Service**, and **DTOs**, we can easily add new capabilities in future steps without rewriting everything:
 
 - **Step 1 (Done):** Local Ollama (`qwen2.5-coder:3b`) + basic `ChatClient` REST API.
 - **Step 2 (Done):** System Prompts, Prompt Templates, & Streaming responses (`Flux<String>`).
-- **Step 3 (Current):** Structured Output (mapping LLM replies directly into Java `record`s).
-- **Step 4:** Chat Memory (`ChatMemory` / Advisors) so the model remembers conversation history.
+- **Step 3 (Done):** Structured Output (mapping LLM replies directly into Java `record`s).
+- **Step 4 (Current):** Chat Memory (`ChatMemory` / Advisors) so the model remembers conversation history.
 - **Step 5:** Tool Calling (`@Tool`) so the LLM can invoke your Java methods.
 - **Step 6:** MCP (Model Context Protocol) integration — building an MCP Client/Server with Spring AI!
