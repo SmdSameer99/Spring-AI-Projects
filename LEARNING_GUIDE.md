@@ -38,6 +38,8 @@ SpringProjectMCP/
     ├── main/
     │   ├── java/com/LearnSpring/SpringProjectMCP/
     │   │   ├── SpringProjectMcpApplication.java   # Main entry point (@SpringBootApplication)
+    │   │   ├── config/
+    │   │   │   └── McpServerConfig.java           # Step 6: Exposes @Tool methods over MCP
     │   │   ├── controller/
     │   │   │   └── ChatController.java            # HTTP endpoints (/api/health, /api/chat)
     │   │   ├── service/
@@ -56,6 +58,8 @@ SpringProjectMCP/
     └── test/
         └── java/com/LearnSpring/SpringProjectMCP/
             ├── SpringProjectMcpApplicationTests.java  # Full Spring context test
+            ├── config/
+            │   └── McpServerConfigTest.java           # Unit test for MCP ToolCallbackProvider
             ├── controller/
             │   └── ChatControllerTest.java            # Web layer tests (MockMvc)
             └── tool/
@@ -292,6 +296,47 @@ LLMs only know their training data — they don't know your live system clock, y
 
 ---
 
+## Step 6: MCP (Model Context Protocol) Server
+
+In Step 5, only *your* `ChatService` could call `LearningTools`. **MCP (Model Context Protocol)** turns your Spring Boot app into a standard **MCP Server** so *any* MCP-compatible AI client (IDEs, Claude Desktop, MCP Inspector, or another Spring AI app) can discover and call your Java `@Tool` methods over HTTP/SSE!
+
+### How It Works
+
+1. Adding `spring-ai-starter-mcp-server-webmvc` in `pom.xml` automatically exposes an MCP SSE endpoint at `http://localhost:8080/sse` and a message endpoint at `/mcp/message`.
+2. `McpServerConfig` exposes a `ToolCallbackProvider` bean built with `MethodToolCallbackProvider.builder().toolObjects(learningTools).build()`.
+3. Spring AI inspects `@Tool` and `@ToolParam` on `LearningTools` and publishes their names, descriptions, and JSON schemas to any connected MCP client.
+
+### What Was Added
+
+| Concept | Where Used | What It Does |
+| :--- | :--- | :--- |
+| **`spring-ai-starter-mcp-server-webmvc`** | `pom.xml` | Auto-configures the HTTP/SSE MCP Server inside Spring WebMVC. |
+| **`MethodToolCallbackProvider`** | `McpServerConfig.java` | Exposes `LearningTools` (`getCurrentDateTime`, `getLessonInfo`, `addNumbers`) to MCP clients. |
+| **`spring.ai.mcp.server.*`** | `application.properties` | Sets the MCP server name (`spring-project-mcp-server`) and version (`1.0.0`). |
+
+### Test the Step 6 MCP Server
+
+1. **Start your Spring Boot app**:
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+2. **Quick SSE handshake check (`curl`)**:
+   ```bash
+   curl -N http://localhost:8080/sse
+   ```
+   You should immediately receive an MCP session event like:
+   ```text
+   event:endpoint
+   data:/mcp/message?sessionId=...
+   ```
+3. **Interactive testing with MCP Inspector** (requires Node.js):
+   ```bash
+   npx @modelcontextprotocol/inspector
+   ```
+   In the Inspector UI, choose **SSE** transport, enter `http://localhost:8080/sse`, click **Connect**, then go to **Tools** -> **List Tools** and invoke `getCurrentDateTime`, `getLessonInfo`, or `addNumbers`!
+
+---
+
 ## 5. Learning Roadmap (Building on This Project)
 
 Because this project separates **Controller**, **Service**, and **DTOs**, we can easily add new capabilities in future steps without rewriting everything:
@@ -300,5 +345,5 @@ Because this project separates **Controller**, **Service**, and **DTOs**, we can
 - **Step 2 (Done):** System Prompts, Prompt Templates, & Streaming responses (`Flux<String>`).
 - **Step 3 (Done):** Structured Output (mapping LLM replies directly into Java `record`s).
 - **Step 4 (Done):** Chat Memory (`ChatMemory` / Advisors) so the model remembers conversation history.
-- **Step 5 (Current):** Tool Calling (`@Tool`) so the LLM can invoke your Java methods.
-- **Step 6:** MCP (Model Context Protocol) integration — building an MCP Client/Server with Spring AI!
+- **Step 5 (Done):** Tool Calling (`@Tool`) so the LLM can invoke your Java methods.
+- **Step 6 (Current):** MCP (Model Context Protocol) integration — exposing your Java `@Tool`s as an MCP Server!
