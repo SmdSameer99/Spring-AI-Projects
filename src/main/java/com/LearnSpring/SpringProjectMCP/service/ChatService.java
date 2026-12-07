@@ -1,8 +1,11 @@
 package com.LearnSpring.SpringProjectMCP.service;
 
+import com.LearnSpring.SpringProjectMCP.dto.MemoryMessage;
 import com.LearnSpring.SpringProjectMCP.dto.QuizQuestion;
 import com.LearnSpring.SpringProjectMCP.dto.StudyGuide;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -16,14 +19,24 @@ import java.util.List;
 @Service
 public class ChatService {
 
-    private final ChatClient chatClient;
+    private static final String DEFAULT_SYSTEM_PROMPT =
+            "You are a friendly, concise Java and Spring Boot tutor. Keep answers clear and practical.";
 
-    // Step 2: Set a default system prompt (persona/instructions) applied to every
-    // request unless overridden.
-    public ChatService(ChatClient.Builder chatClientBuilder) {
-        this.chatClient = chatClientBuilder
-                .defaultSystem(
-                        "You are a friendly, concise Java and Spring Boot tutor. Keep answers clear and practical.")
+    private final ChatClient chatClient;
+    private final ChatClient memoryChatClient;
+    private final ChatMemory chatMemory;
+
+    // Step 2: Set a default system prompt on the stateless ChatClient.
+    // Step 4: Build a second ChatClient with MessageChatMemoryAdvisor so stateful conversations
+    // remember history without polluting stateless endpoints (/api/chat, /api/study-guide, etc.).
+    public ChatService(ChatClient.Builder chatClientBuilder, ChatMemory chatMemory) {
+        this.chatMemory = chatMemory;
+        this.chatClient = chatClientBuilder.clone()
+                .defaultSystem(DEFAULT_SYSTEM_PROMPT)
+                .build();
+        this.memoryChatClient = chatClientBuilder.clone()
+                .defaultSystem(DEFAULT_SYSTEM_PROMPT)
+                .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
                 .build();
     }
 
@@ -97,5 +110,32 @@ public class ChatService {
                 .call()
                 .entity(new ParameterizedTypeReference<>() {
                 });
+    }
+
+    /**
+     * Step 4a: Remembers prior messages for the given conversationId using MessageChatMemoryAdvisor.
+     */
+    public String chatWithMemory(String conversationId, String message) {
+        return memoryChatClient.prompt()
+                .user(message)
+                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .call()
+                .content();
+    }
+
+    /**
+     * Step 4b: Reads the messages currently stored in ChatMemory for a conversation.
+     */
+    public List<MemoryMessage> getConversationHistory(String conversationId) {
+        return chatMemory.get(conversationId).stream()
+                .map(msg -> new MemoryMessage(msg.getMessageType().name(), msg.getText()))
+                .toList();
+    }
+
+    /**
+     * Step 4c: Clears all remembered messages for a conversation.
+     */
+    public void clearConversation(String conversationId) {
+        chatMemory.clear(conversationId);
     }
 }

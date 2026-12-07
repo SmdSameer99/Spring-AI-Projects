@@ -2,6 +2,7 @@ package com.LearnSpring.SpringProjectMCP.controller;
 
 import com.LearnSpring.SpringProjectMCP.dto.ChatRequest;
 import com.LearnSpring.SpringProjectMCP.dto.ChatResponse;
+import com.LearnSpring.SpringProjectMCP.dto.MemoryMessage;
 import com.LearnSpring.SpringProjectMCP.dto.QuizQuestion;
 import com.LearnSpring.SpringProjectMCP.dto.StudyGuide;
 import com.LearnSpring.SpringProjectMCP.dto.SystemChatRequest;
@@ -9,6 +10,7 @@ import com.LearnSpring.SpringProjectMCP.service.ChatService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -147,5 +149,64 @@ public class ChatController {
             return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.ok(chatService.generateQuiz(topic, count));
+    }
+
+    /**
+     * Step 4a (GET): Chat with memory — pass the same conversationId across requests
+     * so the model remembers previous messages.
+     * Example: GET http://localhost:8080/api/memory/chat?conversationId=sameer&message=My+name+is+Sameer
+     */
+    @GetMapping("/memory/chat")
+    public ResponseEntity<ChatResponse> memoryChatGet(
+            @RequestParam(defaultValue = "default") String conversationId,
+            @RequestParam String message) {
+        if (conversationId.isBlank() || message.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        String reply = chatService.chatWithMemory(conversationId, message);
+        return ResponseEntity.ok(new ChatResponse(modelName, reply));
+    }
+
+    /**
+     * Step 4a (POST): Chat with memory using a JSON body {"message": "..."}.
+     * Example: POST http://localhost:8080/api/memory/chat?conversationId=sameer
+     */
+    @PostMapping("/memory/chat")
+    public ResponseEntity<ChatResponse> memoryChatPost(
+            @RequestParam(defaultValue = "default") String conversationId,
+            @RequestBody ChatRequest request) {
+        if (conversationId.isBlank() || request == null
+                || request.message() == null || request.message().isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        String reply = chatService.chatWithMemory(conversationId, request.message());
+        return ResponseEntity.ok(new ChatResponse(modelName, reply));
+    }
+
+    /**
+     * Step 4b: Inspect the remembered messages stored for a conversationId.
+     * Example: GET http://localhost:8080/api/memory/history?conversationId=sameer
+     */
+    @GetMapping("/memory/history")
+    public ResponseEntity<List<MemoryMessage>> memoryHistory(
+            @RequestParam(defaultValue = "default") String conversationId) {
+        if (conversationId.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(chatService.getConversationHistory(conversationId));
+    }
+
+    /**
+     * Step 4c: Clear memory for a conversationId.
+     * Example: DELETE http://localhost:8080/api/memory?conversationId=sameer
+     */
+    @DeleteMapping("/memory")
+    public ResponseEntity<Map<String, String>> clearMemory(
+            @RequestParam(defaultValue = "default") String conversationId) {
+        if (conversationId.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        chatService.clearConversation(conversationId);
+        return ResponseEntity.ok(Map.of("cleared", conversationId));
     }
 }

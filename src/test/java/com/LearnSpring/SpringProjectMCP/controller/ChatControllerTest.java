@@ -1,5 +1,6 @@
 package com.LearnSpring.SpringProjectMCP.controller;
 
+import com.LearnSpring.SpringProjectMCP.dto.MemoryMessage;
 import com.LearnSpring.SpringProjectMCP.dto.QuizQuestion;
 import com.LearnSpring.SpringProjectMCP.dto.StudyGuide;
 import com.LearnSpring.SpringProjectMCP.service.ChatService;
@@ -13,7 +14,9 @@ import reactor.core.publisher.Flux;
 
 import java.util.List;
 
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -140,5 +143,42 @@ class ChatControllerTest {
 
         mockMvc.perform(get("/api/quiz").param("topic", "Java Records").param("count", "99"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void memoryChatGetAndPostReturnReply() throws Exception {
+        when(chatService.chatWithMemory("sameer", "My name is Sameer"))
+                .thenReturn("Nice to meet you, Sameer!");
+
+        mockMvc.perform(get("/api/memory/chat")
+                        .param("conversationId", "sameer")
+                        .param("message", "My name is Sameer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.model").value("qwen2.5-coder:3b"))
+                .andExpect(jsonPath("$.reply").value("Nice to meet you, Sameer!"));
+
+        mockMvc.perform(post("/api/memory/chat")
+                        .param("conversationId", "sameer")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"message\":\"My name is Sameer\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reply").value("Nice to meet you, Sameer!"));
+    }
+
+    @Test
+    void memoryHistoryAndClearWork() throws Exception {
+        when(chatService.getConversationHistory("sameer"))
+                .thenReturn(List.of(new MemoryMessage("USER", "Hi"), new MemoryMessage("ASSISTANT", "Hello!")));
+
+        mockMvc.perform(get("/api/memory/history").param("conversationId", "sameer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].role").value("USER"))
+                .andExpect(jsonPath("$[1].content").value("Hello!"));
+
+        mockMvc.perform(delete("/api/memory").param("conversationId", "sameer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cleared").value("sameer"));
+
+        verify(chatService).clearConversation("sameer");
     }
 }
