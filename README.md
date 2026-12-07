@@ -11,7 +11,7 @@ Spring-AI-Projects is a Java-based Spring Boot application demonstrating how to 
 
 ## Overview
 
-This project provides a hands-on implementation of modern Spring AI capabilities through REST APIs. It connects Spring Boot to locally hosted LLMs, enabling interactive conversations, real-time token streaming, typed AI responses, persistent conversation sessions, and AI-executable Java tools.
+This project provides a hands-on implementation of modern Spring AI capabilities through REST APIs. It connects Spring Boot to locally hosted LLMs, enabling interactive conversations, real-time token streaming, typed AI responses, stateful multi-turn conversation sessions, and AI-executable Java tools.
 
 The application is designed as a progressive learning project, moving from basic LLM integration to MCP server implementation.
 
@@ -46,19 +46,41 @@ The application is designed as a progressive learning project, moving from basic
 ## Architecture
 
 ```text
-Client
-  |
-  | HTTP Request
-  v
-ChatController
-  |
-  | Calls business methods
-  v
-ChatService
-  |
-  | Spring AI ChatClient
-  v
-Local Ollama Server
++-----------------------------------+      +------------------------------------+
+|       HTTP / SSE Clients          |      |       External MCP Clients         |
+|   (Browser, curl, Postman)        |      | (IDE, Claude Desktop, Inspector)   |
++-----------------+-----------------+      +-----------------+------------------+
+                  | REST / SSE                               | MCP over SSE
+                  v (/api/*)                                 v (/sse, /mcp/message)
++-----------------------------------+      +------------------------------------+
+|          ChatController           |      |     MCP WebMVC Server Transport    |
+|  - Validates input & DTO records  |      |   (spring-ai-starter-mcp-server)   |
+|  - /chat, /explain, /chat/stream  |      +-----------------+------------------+
+|  - /study-guide, /quiz            |                        |
+|  - /memory/*, /tools/chat         |                        v
++-----------------+-----------------+      +------------------------------------+
+                  |                        |          McpServerConfig           |
+                  v                        |   (MethodToolCallbackProvider)     |
++-----------------------------------+      +-----------------+------------------+
+|            ChatService            |                        |
+|  - Stateless & Memory ChatClient  |                        |
+|  - Streaming (Flux) & .entity()   |                        |
++---+-------------+-------------+---+                        |
+    |             |             |                            |
+    | History     | Prompts /   | Invoke @Tool               | Expose @Tool
+    v             | Tool Calls  v                            v
++--------------+  |   +---------------------------------------------------------+
+|  ChatMemory  |  |   |                     LearningTools                       |
+| (Window per  |  |   |  - getCurrentDateTime()                                 |
+|  conv. ID)   |  |   |  - getLessonInfo(stepNumber)                            |
++--------------+  |   |  - addNumbers(a, b)                                     |
+                  |   +---------------------------------------------------------+
+                  |
+                  v POST /api/chat
++-------------------------------------------------------------------------------+
+|               Local Ollama Server (http://localhost:11434)                    |
+|               Model: nemotron-3-nano:4b (temperature=0.0)                     |
++-------------------------------------------------------------------------------+
 ```
 
 ### Application Flow
@@ -73,29 +95,39 @@ Local Ollama Server
 ## Project Structure
 
 ```text
-src/
-├── main/
-│   ├── java/com/LearnSpring/SpringProjectMCP/
-│   │   ├── config/
-│   │   │   └── McpServerConfig.java
-│   │   ├── controller/
-│   │   │   └── ChatController.java
-│   │   ├── dto/
-│   │   │   ├── ChatRequest.java
-│   │   │   ├── ChatResponse.java
-│   │   │   ├── MemoryMessage.java
-│   │   │   ├── QuizQuestion.java
-│   │   │   ├── StudyGuide.java
-│   │   │   └── SystemChatRequest.java
-│   │   ├── service/
-│   │   │   └── ChatService.java
-│   │   ├── tool/
-│   │   │   └── LearningTools.java
-│   │   └── SpringProjectMcpApplication.java
-│   └── resources/
-│       └── application.properties
-└── test/
-    └── java/com/LearnSpring/SpringProjectMCP/
+├── pom.xml
+├── README.md
+├── LEARNING_GUIDE.md
+└── src/
+    ├── main/
+    │   ├── java/com/LearnSpring/SpringProjectMCP/
+    │   │   ├── config/
+    │   │   │   └── McpServerConfig.java
+    │   │   ├── controller/
+    │   │   │   └── ChatController.java
+    │   │   ├── dto/
+    │   │   │   ├── ChatRequest.java
+    │   │   │   ├── ChatResponse.java
+    │   │   │   ├── MemoryMessage.java
+    │   │   │   ├── QuizQuestion.java
+    │   │   │   ├── StudyGuide.java
+    │   │   │   └── SystemChatRequest.java
+    │   │   ├── service/
+    │   │   │   └── ChatService.java
+    │   │   ├── tool/
+    │   │   │   └── LearningTools.java
+    │   │   └── SpringProjectMcpApplication.java
+    │   └── resources/
+    │       └── application.properties
+    └── test/
+        └── java/com/LearnSpring/SpringProjectMCP/
+            ├── config/
+            │   └── McpServerConfigTest.java
+            ├── controller/
+            │   └── ChatControllerTest.java
+            ├── tool/
+            │   └── LearningToolsTest.java
+            └── SpringProjectMcpApplicationTests.java
 ```
 
 ## Spring AI Features Implemented
@@ -184,6 +216,16 @@ Server Name: spring-project-mcp-server
 Server Version: 1.0.0
 ```
 
+Test the MCP handshake or inspect tools interactively:
+
+```bash
+# Quick SSE handshake check
+curl -N http://localhost:8080/sse
+
+# Interactive MCP Inspector (requires Node.js; select SSE transport)
+npx @modelcontextprotocol/inspector
+```
+
 ## Prerequisites
 
 - JDK 17 or later
@@ -236,7 +278,7 @@ The application will start at:
 
 ```text
 http://localhost:8080
-``>
+```
 
 ## API Endpoints
 
@@ -260,7 +302,11 @@ http://localhost:8080
 Run the complete test suite:
 
 ```bash
+# Linux or macOS
 ./mvnw test
+
+# Windows
+.\mvnw.cmd test
 ```
 
 The test structure includes:
@@ -291,5 +337,9 @@ The test structure includes:
 - Add CI/CD workflows
 - Add observability with metrics and distributed tracing
 - Support multiple LLM providers
+
+## Detailed Learning Guide
+
+See [LEARNING_GUIDE.md](LEARNING_GUIDE.md) for a step-by-step walkthrough of every feature and design choice.
 
 
